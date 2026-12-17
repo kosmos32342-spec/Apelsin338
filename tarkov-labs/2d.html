@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Лаборатория — Визуальная 2D-карта</title>
+  <style>
+    :root {
+      --background: #0b1120;
+      --content: #0f172a;
+      --card: #162033;
+      --card-border: #263449;
+      --border: #334155;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #082f49;
+      --secondary: #263449;
+      --secondary-foreground: #f1f5f9;
+      --success: #22c55e;
+      --warning: #eab308;
+      --error: #ef4444;
+      --chart-1: #38bdf8;
+      --chart-2: #34d399;
+      --chart-3: #fbbf24;
+      --chart-4: #fb923c;
+      --chart-5: #c084fc;
+      --chart-6: #60a5fa;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 12px;
+      min-height: 100vh;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .topbar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .view-btn, .btn-sec {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--foreground);
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.15s, background-color 0.15s, color 0.15s, opacity 0.15s;
+    }
+    .view-btn:hover { border-color: var(--primary); }
+    .view-btn.active {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .btn-sec {
+      background: var(--secondary);
+      color: var(--secondary-foreground);
+    }
+    .btn-sec:hover { opacity: 0.9; }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+    .swatch.round { border-radius: 9999px; border: 1px solid var(--foreground); }
+    .swatch.bordered { border: 1px solid var(--foreground); background: var(--card); }
+    .maps-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .map-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+      overflow-x: auto;
+    }
+    .map-card svg {
+      width: 100%;
+      min-width: 740px;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+
+    <header class="topbar">
+      <div class="group">
+        <a href="../index.html" class="btn-sec">← Все карты</a>
+        <button type="button" data-view="1" class="view-btn">1-й этаж</button>
+        <button type="button" data-view="2" class="view-btn">2-й этаж</button>
+        <button type="button" data-view="0" class="view-btn">Подвал</button>
+        <button type="button" data-view="all" class="view-btn">Все 3 этажа сразу</button>
+        <button type="button" id="downloadPngBtn" class="btn-sec">Скачать PNG</button>
+      </div>
+
+      <div class="legend">
+        <span class="legend-item"><span class="swatch round" style="background: var(--error);"></span> Спавн ЧВК</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--success);"></span> Выход</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--warning);"></span> Кнопка / Щиток</span>
+        <span class="legend-item"><span class="swatch bordered"></span> Лестницы А / Б / В / Г</span>
+        <span class="legend-item"><span style="font-weight: 700; color: var(--chart-5);">★</span> Квест «Тур»</span>
+      </div>
+    </header>
+
+    <main id="mapsContainer" class="maps-stack"></main>
+  </div>
+
+  <script>
+    const STAIRS = [
+      { id: "A", label: "А", x: 315, y: 225, color: "var(--chart-3)" },
+      { id: "B", label: "Б", x: 685, y: 225, color: "var(--chart-1)" },
+      { id: "V", label: "В", x: 215, y: 470, color: "var(--chart-2)" },
+      { id: "G", label: "Г", x: 685, y: 470, color: "var(--chart-4)" }
+    ];
+
+    function sharedDefs() {
+      return `
+        <defs>
+          <pattern id="gridPat" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="var(--border)" stroke-width="0.6" stroke-opacity="0.28"/>
+          </pattern>
+          <pattern id="gateStripes" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="12" fill="var(--warning)" fill-opacity="0.75"/>
+            <rect x="6" width="6" height="12" fill="var(--card)" fill-opacity="0.85"/>
+          </pattern>
+          <marker id="arrowWarn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warning)"/>
+          </marker>
+          <marker id="arrowWater" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-1)"/>
+          </marker>
+        </defs>
+      `;
+    }
+
+    function drawStairs() {
+      return STAIRS.map(s => `
+        <g>
+          <rect x="${s.x - 22}" y="${s.y - 20}" width="44" height="40" rx="5" fill="var(--card)" stroke="${s.color}" stroke-width="2.4"/>
+          <line x1="${s.x - 16}" y1="${s.y - 12}" x2="${s.x - 2}" y2="${s.y - 12}" stroke="var(--muted-foreground)" stroke-width="1.6"/>
+          <line x1="${s.x - 16}" y1="${s.y - 5}" x2="${s.x - 2}" y2="${s.y - 5}" stroke="var(--muted-foreground)" stroke-width="1.6"/>
+          <line x1="${s.x - 16}" y1="${s.y + 2}" x2="${s.x - 2}" y2="${s.y + 2}" stroke="var(--muted-foreground)" stroke-width="1.6"/>
+          <line x1="${s.x - 16}" y1="${s.y + 9}" x2="${s.x - 2}" y2="${s.y + 9}" stroke="var(--muted-foreground)" stroke-width="1.6"/>
+          <circle cx="${s.x + 10}" cy="${s.y}" r="11" fill="${s.color}"/>
+          <text x="${s.x + 10}" y="${s.y + 4}" text-anchor="middle" font-size="12" font-weight="800" fill="var(--background)">${s.label}</text>
+        </g>
+      `).join("");
+    }
+
+    function spawnPin(x, y) {
+      return `
+        <g>
+          <circle cx="${x}" cy="${y}" r="13" fill="var(--error)" fill-opacity="0.22"/>
+          <circle cx="${x}" cy="${y}" r="8" fill="var(--error)" stroke="var(--foreground)" stroke-width="1.8"/>
+          <line x1="${x - 4}" y1="${y}" x2="${x + 4}" y2="${y}" stroke="var(--foreground)" stroke-width="1.6"/>
+          <line x1="${x}" y1="${y - 4}" x2="${x}" y2="${y + 4}" stroke="var(--foreground)" stroke-width="1.6"/>
+        </g>
+      `;
+    }
+
+    function labelPill(x, y, text, color = "var(--foreground)", sub = null) {
+      const w = Math.max(76, text.length * 7.6 + 18);
+      const h = sub ? 36 : 22;
+      const top = y - h / 2;
+      return `
+        <g>
+          <rect x="${x - w / 2}" y="${top}" width="${w}" height="${h}" rx="6" fill="var(--card)" fill-opacity="0.94" stroke="${color}" stroke-width="1.5"/>
+          <text x="${x}" y="${top + 15}" text-anchor="middle" font-size="12" font-weight="700" fill="${color}">${text}</text>
+          ${sub ? `<text x="${x}" y="${top + 30}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">${sub}</text>` : ""}
+        </g>
+      `;
+    }
+
+    function exitBadge(x, y, text, sub = null) {
+      const w = Math.max(120, Math.max(text.length, sub ? sub.length : 0) * 7.5 + 22);
+      const h = sub ? 38 : 24;
+      const top = y - h / 2;
+      return `
+        <g>
+          <rect x="${x - w / 2}" y="${top}" width="${w}" height="${h}" rx="6" fill="var(--card)" fill-opacity="0.96" stroke="var(--success)" stroke-width="2.2"/>
+          <rect x="${x - w / 2}" y="${top}" width="7" height="${h}" rx="2" fill="var(--success)"/>
+          <text x="${x + 3}" y="${top + 16}" text-anchor="middle" font-size="12" font-weight="800" fill="var(--success)">${text}</text>
+          ${sub ? `<text x="${x + 3}" y="${top + 32}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${sub}</text>` : ""}
+        </g>
+      `;
+    }
+
+    function switchBadge(x, y, text, sub = null) {
+      const w = Math.max(115, Math.max(text.length, sub ? sub.length : 0) * 7.5 + 22);
+      const h = sub ? 38 : 24;
+      const top = y - h / 2;
+      return `
+        <g>
+          <rect x="${x - w / 2}" y="${top}" width="${w}" height="${h}" rx="6" fill="var(--card)" fill-opacity="0.96" stroke="var(--warning)" stroke-width="2"/>
+          <text x="${x}" y="${top + 16}" text-anchor="middle" font-size="12" font-weight="800" fill="var(--warning)">${text}</text>
+          ${sub ? `<text x="${x}" y="${top + 32}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${sub}</text>` : ""}
+        </g>
+      `;
+    }
+
+    function questBadge(x, y, text, sub = null) {
+      const w = Math.max(130, Math.max(text.length, sub ? sub.length : 0) * 7.6 + 24);
+      const h = sub ? 38 : 24;
+      const top = y - h / 2;
+      return `
+        <g>
+          <rect x="${x - w / 2}" y="${top}" width="${w}" height="${h}" rx="7" fill="var(--card)" fill-opacity="0.97" stroke="var(--chart-5)" stroke-width="2.4"/>
+          <text x="${x}" y="${top + 16}" text-anchor="middle" font-size="12" font-weight="800" fill="var(--chart-5)">${text}</text>
+          ${sub ? `<text x="${x}" y="${top + 32}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${sub}</text>` : ""}
+        </g>
+      `;
+    }
+
+    function drawAmbulance(x, y, angle = 0) {
+      return `
+        <g transform="translate(${x}, ${y}) rotate(${angle})">
+          <rect x="-28" y="-13" width="56" height="26" rx="5" fill="var(--card)" stroke="var(--foreground)" stroke-width="1.6"/>
+          <rect x="14" y="-10" width="9" height="20" rx="2" fill="var(--chart-1)" fill-opacity="0.45"/>
+          <line x1="-10" y1="0" x2="2" y2="0" stroke="var(--error)" stroke-width="3.2"/>
+          <line x1="-4" y1="-6" x2="-4" y2="6" stroke="var(--error)" stroke-width="3.2"/>
+        </g>
+      `;
+    }
+
+    function drawContainer(x, y, w, h, color) {
+      let ribs = "";
+      for (let rx = x + 8; rx < x + w - 4; rx += 8) {
+        ribs += `<line x1="${rx}" y1="${y + 2}" x2="${rx}" y2="${y + h - 2}" stroke="${color}" stroke-opacity="0.55" stroke-width="1.3"/>`;
+      }
+      return `
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="color-mix(in srgb, ${color} 22%, var(--card))" stroke="${color}" stroke-width="1.8"/>
+        ${ribs}
+      `;
+    }
+
+    function buildFloor1SVG() {
+      return `
+        <svg viewBox="0 0 1000 620" data-floor-svg="1">
+          ${sharedDefs()}
+          <rect width="1000" height="620" fill="var(--content)"/>
+          <rect width="1000" height="620" fill="url(#gridPat)"/>
+
+          <rect x="20" y="10" width="335" height="26" rx="6" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="32" y="27" font-size="12" font-weight="800" fill="var(--foreground)">1-Й ЭТАЖ • Гаражи, Купол, Серверная, Транзит</text>
+
+          <rect x="40" y="40" width="920" height="540" rx="10" fill="color-mix(in srgb, var(--card) 50%, var(--content))" stroke="var(--foreground)" stroke-opacity="0.7" stroke-width="4"/>
+
+          <rect x="44" y="44" width="268" height="178" fill="color-mix(in srgb, var(--chart-3) 8%, var(--content))" stroke="var(--foreground)" stroke-opacity="0.55" stroke-width="2.5"/>
+          <rect x="75" y="38" width="92" height="12" fill="url(#gateStripes)" stroke="var(--warning)" stroke-width="1.4"/>
+          <rect x="108" y="96" width="14" height="14" fill="var(--foreground)" fill-opacity="0.55"/>
+          <rect x="228" y="96" width="14" height="14" fill="var(--foreground)" fill-opacity="0.55"/>
+          <rect x="108" y="162" width="14" height="14" fill="var(--foreground)" fill-opacity="0.55"/>
+          <rect x="228" y="162" width="14" height="14" fill="var(--foreground)" fill-opacity="0.55"/>
+          ${drawAmbulance(166, 128, -10)}
+          ${drawAmbulance(212, 182, 5)}
+          ${exitBadge(125, 68, "ВОРОТА ПАРКОВКИ", "кнопка ↑ 2 эт. (Y21)")}
+
+          <rect x="315" y="55" width="370" height="145" fill="color-mix(in srgb, var(--card) 75%, var(--content))" stroke="var(--foreground)" stroke-opacity="0.45" stroke-width="2"/>
+          <rect x="380" y="90" width="90" height="70" rx="4" fill="var(--content)" stroke="var(--border)" stroke-width="1.5"/>
+          <rect x="530" y="90" width="90" height="70" rx="4" fill="var(--content)" stroke="var(--border)" stroke-width="1.5"/>
+          ${labelPill(500, 76, "СЕВЕРНЫЙ КОРИДОР", "var(--muted-foreground)")}
+
+          <rect x="688" y="44" width="268" height="178" fill="color-mix(in srgb, var(--chart-1) 8%, var(--content))" stroke="var(--foreground)" stroke-opacity="0.55" stroke-width="2.5"/>
+          <rect x="830" y="38" width="92" height="12" fill="url(#gateStripes)" stroke="var(--warning)" stroke-width="1.4"/>
+          <line x1="705" y1="115" x2="945" y2="115" stroke="var(--warning)" stroke-width="4" stroke-opacity="0.65"/>
+          ${drawContainer(710, 128, 72, 32, "var(--chart-1)")}
+          ${drawContainer(796, 146, 74, 34, "var(--error)")}
+          ${drawContainer(860, 82, 76, 30, "var(--chart-2)")}
+          ${exitBadge(872, 68, "ВОРОТА АНГАРА", "кнопка ↑ 2 эт. (B24)")}
+
+          <rect x="345" y="235" width="310" height="210" rx="8" fill="color-mix(in srgb, var(--chart-4) 7%, var(--content))" stroke="var(--foreground)" stroke-opacity="0.45" stroke-width="2"/>
+          <rect x="562" y="255" width="80" height="110" rx="4" fill="color-mix(in srgb, var(--chart-1) 12%, var(--card))" stroke="var(--chart-1)" stroke-width="2.4" stroke-dasharray="10 3"/>
+          <rect x="578" y="275" width="48" height="14" rx="2" fill="var(--muted-foreground)" fill-opacity="0.35"/>
+          <rect x="578" y="305" width="48" height="14" rx="2" fill="var(--muted-foreground)" fill-opacity="0.35"/>
+          <text x="602" y="346" text-anchor="middle" font-size="12" font-weight="700" fill="var(--chart-1)">ТИР</text>
+          <polygon points="445,270 495,270 528,303 528,353 495,386 445,386 412,353 412,303"
+                   fill="color-mix(in srgb, var(--chart-4) 42%, var(--card))" stroke="var(--chart-4)" stroke-width="3"/>
+          <line x1="412" y1="303" x2="528" y2="353" stroke="var(--chart-4)" stroke-width="1.4" stroke-opacity="0.7"/>
+          <line x1="528" y1="303" x2="412" y2="353" stroke="var(--chart-4)" stroke-width="1.4" stroke-opacity="0.7"/>
+          <line x1="470" y1="270" x2="470" y2="386" stroke="var(--chart-4)" stroke-width="1.4" stroke-opacity="0.7"/>
+          ${labelPill(470, 328, "ОРАНЖЕВЫЙ КУПОЛ", "var(--chart-4)", "O11 • Центр карты")}
+
+          <rect x="378" y="465" width="66" height="65" rx="4" fill="var(--card)" stroke="var(--foreground)" stroke-opacity="0.55" stroke-width="2"/>
+          <text x="411" y="502" text-anchor="middle" font-size="12" font-weight="800" fill="var(--foreground)">WC</text>
+          <rect x="556" y="465" width="66" height="65" rx="4" fill="var(--card)" stroke="var(--foreground)" stroke-opacity="0.55" stroke-width="2"/>
+          <text x="589" y="502" text-anchor="middle" font-size="12" font-weight="800" fill="var(--foreground)">WC</text>
+          <circle cx="464" cy="480" r="7" fill="var(--error)" stroke="var(--foreground)" stroke-width="1.2"/>
+          <circle cx="480" cy="476" r="7" fill="var(--error)" stroke="var(--foreground)" stroke-width="1.2"/>
+          <circle cx="496" cy="480" r="7" fill="var(--error)" stroke="var(--foreground)" stroke-width="1.2"/>
+          ${exitBadge(500, 534, "ТРАНЗИТ НА УЛИЦЫ", "с 1-й мин (F) • П3")}
+
+          <rect x="705" y="245" width="250" height="210" rx="6" fill="color-mix(in srgb, var(--chart-6) 8%, var(--content))" stroke="var(--foreground)" stroke-opacity="0.55" stroke-width="2.5"/>
+          ${[268, 294, 320, 346, 372, 398].map(ry => `
+            <rect x="735" y="${ry}" width="188" height="14" rx="2" fill="var(--card)" stroke="var(--foreground)" stroke-opacity="0.65" stroke-width="1.4"/>
+            <circle cx="745" cy="${ry + 7}" r="2.2" fill="var(--chart-1)"/>
+            <circle cx="754" cy="${ry + 7}" r="2.2" fill="var(--success)"/>
+            <circle cx="912" cy="${ry + 7}" r="2.2" fill="var(--chart-1)"/>
+          `).join("")}
+          ${questBadge(830, 345, "★ СЕРВЕРНАЯ • ТУР 2/3", "спустись вниз между стоек")}
+
+          <rect x="48" y="275" width="110" height="265" rx="6" fill="var(--card)" stroke="var(--foreground)" stroke-opacity="0.55" stroke-width="2"/>
+          <rect x="60" y="295" width="36" height="20" rx="2" fill="var(--content)" stroke="var(--border)" stroke-width="1.4"/>
+          <rect x="60" y="328" width="36" height="20" rx="2" fill="var(--content)" stroke="var(--border)" stroke-width="1.4"/>
+          <rect x="62" y="385" width="54" height="22" rx="3" fill="var(--chart-4)" fill-opacity="0.3" stroke="var(--chart-4)" stroke-width="1.4"/>
+          ${labelPill(103, 446, "ЖИЛОЙ БЛОК", "var(--foreground)")}
+
+          <rect x="170" y="250" width="130" height="95" rx="6" fill="color-mix(in srgb, var(--chart-1) 10%, var(--card))" stroke="var(--chart-1)" stroke-width="2.4"/>
+          <line x1="235" y1="266" x2="235" y2="286" stroke="var(--success)" stroke-width="3.2"/>
+          <line x1="225" y1="276" x2="245" y2="276" stroke="var(--success)" stroke-width="3.2"/>
+          ${labelPill(235, 315, "ЧЁРНАЯ (G12)", "var(--foreground)")}
+
+          <rect x="170" y="355" width="130" height="85" rx="6" fill="color-mix(in srgb, var(--chart-1) 14%, var(--card))" stroke="var(--chart-1)" stroke-width="2.4"/>
+          <rect x="188" y="366" width="38" height="18" rx="2" fill="var(--content)" stroke="var(--chart-1)" stroke-width="1.3"/>
+          ${labelPill(235, 412, "СИНЯЯ (G11)", "var(--chart-1)")}
+
+          ${drawStairs()}
+
+          ${spawnPin(95, 195)}
+          ${spawnPin(285, 290)}
+          ${spawnPin(115, 510)}
+          ${spawnPin(395, 545)}
+          ${spawnPin(745, 435)}
+          ${spawnPin(895, 195)}
+          ${spawnPin(500, 125)}
+        </svg>
+      `;
+    }
+
+    function buildFloor2SVG() {
+      return `
+        <svg viewBox="0 0 1000 620" data-floor-svg="2">
+          ${sharedDefs()}
+          <rect width="1000" height="620" fill="var(--content)"/>
+          <rect width="1000" height="620" fill="url(#gridPat)"/>
+
+          <rect x="20" y="10" width="350" height="26" rx="6" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="32" y="27" font-size="12" font-weight="800" fill="var(--foreground)">2-Й ЭТАЖ • Офисы, Кот, Кнопки ворот, Груз. лифт</text>
+
+          <rect x="44" y="44" width="912" height="532" rx="10" fill="color-mix(in srgb, var(--card) 52%, var(--content))" stroke="var(--foreground)" stroke-opacity="0.7" stroke-width="4"/>
+
+          <rect x="58" y="58" width="230" height="145" rx="6" fill="color-mix(in srgb, var(--warning) 10%, var(--card))" stroke="var(--foreground)" stroke-opacity="0.55" stroke-width="2.2"/>
+          <g opacity="0.28">${drawAmbulance(140, 112, -8)}</g>
+          <line x1="65" y1="202" x2="275" y2="202" stroke="var(--chart-1)" stroke-width="3"/>
+          ${switchBadge(172, 130, "⚡ КНОПКА ПАРКОВКИ", "Y21 • Жёлтая")}
+
+          <rect x="355" y="55" width="290" height="140" rx="6" fill="color-mix(in srgb, var(--error) 10%, var(--card))" stroke="var(--error)" stroke-width="2.2"/>
+          <rect x="372" y="72" width="118" height="105" rx="4" fill="var(--card)" stroke="var(--chart-5)" stroke-width="2"/>
+          <rect x="510" y="72" width="118" height="105" rx="4" fill="var(--card)" stroke="var(--error)" stroke-width="2"/>
+          ${labelPill(500, 125, "КРАСНАЯ + ФИОЛЕТОВАЯ", "var(--error)", "R23–R24 • Опасный PvP")}
+
+          <rect x="712" y="58" width="230" height="145" rx="6" fill="color-mix(in srgb, var(--warning) 10%, var(--card))" stroke="var(--foreground)" stroke-opacity="0.55" stroke-width="2.2"/>
+          <g opacity="0.28">${drawContainer(745, 92, 68, 28, "var(--chart-1)")}</g>
+          <line x1="720" y1="202" x2="932" y2="202" stroke="var(--chart-1)" stroke-width="3"/>
+          ${switchBadge(827, 130, "⚡ КНОПКА АНГАРА", "Кабина B24")}
+
+          <rect x="345" y="230" width="310" height="185" rx="8" fill="var(--content)" stroke="var(--border)" stroke-width="2" stroke-dasharray="8 5"/>
+          <polygon points="455,270 495,270 520,295 520,335 495,360 455,360 430,335 430,295"
+                   fill="color-mix(in srgb, var(--chart-4) 14%, transparent)" stroke="var(--chart-4)" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 3"/>
+          <text x="500" y="403" text-anchor="middle" font-size="12" font-weight="600" fill="var(--muted-foreground)">↓ Внизу видно Оранжевый купол (1 эт.)</text>
+          <rect x="345" y="302" width="68" height="36" fill="var(--card)" stroke="var(--chart-1)" stroke-width="2"/>
+          <rect x="587" y="302" width="68" height="36" fill="var(--card)" stroke="var(--chart-1)" stroke-width="2"/>
+          <rect x="413" y="268" width="174" height="102" rx="6" fill="color-mix(in srgb, var(--chart-1) 14%, var(--card))" stroke="var(--chart-1)" stroke-width="2.8"/>
+          ${labelPill(500, 319, "ОФИС МЕНЕДЖЕРА", "var(--chart-1)", "O21 • Стеклянный куб")}
+
+          <rect x="345" y="430" width="310" height="135" rx="6" fill="color-mix(in srgb, var(--chart-5) 10%, var(--card))" stroke="var(--chart-5)" stroke-width="2.4"/>
+          <path d="M 380 460 Q 430 442 475 460" fill="none" stroke="var(--foreground)" stroke-width="4" stroke-linecap="round"/>
+          <rect x="520" y="452" width="95" height="34" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.6"/>
+          <g transform="translate(568, 469)">
+            <polygon points="-10,-4 -8,-14 -2,-7 2,-7 8,-14 10,-4 8,6 -8,6" fill="var(--chart-4)" stroke="var(--foreground)" stroke-width="1.2"/>
+          </g>
+          <text x="626" y="474" font-size="12" font-weight="700" fill="var(--chart-4)">КОТ</text>
+          ${questBadge(500, 526, "★ ОФИСЫ ТОПОВ • ТУР 1/3", "Ресепшн и зал со статуей Кота")}
+
+          <rect x="708" y="245" width="234" height="205" rx="6" fill="var(--card)" stroke="var(--foreground)" stroke-opacity="0.55" stroke-width="2.2"/>
+          ${[272, 312, 352].map(ty => `
+            <rect x="735" y="${ty}" width="62" height="18" rx="3" fill="var(--content)" stroke="var(--border)" stroke-width="1.4"/>
+            <rect x="835" y="${ty}" width="62" height="18" rx="3" fill="var(--content)" stroke="var(--border)" stroke-width="1.4"/>
+          `).join("")}
+          ${labelPill(825, 415, "СТОЛОВАЯ", "var(--foreground)", "под ней Серверная")}
+
+          <rect x="85" y="250" width="195" height="108" rx="6" fill="color-mix(in srgb, var(--success) 12%, var(--card))" stroke="var(--success)" stroke-width="2.4"/>
+          <rect x="105" y="266" width="55" height="20" rx="3" fill="var(--content)" stroke="var(--success)" stroke-width="1.3"/>
+          ${labelPill(182, 318, "ЗЕЛЁНАЯ (G22)", "var(--success)")}
+
+          <rect x="58" y="415" width="132" height="135" rx="6" fill="color-mix(in srgb, var(--success) 10%, var(--card))" stroke="var(--success)" stroke-width="2.2"/>
+          <rect x="98" y="430" width="52" height="36" rx="3" fill="var(--content)" stroke="var(--foreground)" stroke-width="1.6"/>
+          <line x1="124" y1="430" x2="124" y2="466" stroke="var(--foreground)" stroke-width="1.6"/>
+          ${exitBadge(124, 505, "ГРУЗОВОЙ ЛИФТ", "щиток ↓ подвал G1")}
+
+          ${drawStairs()}
+
+          ${spawnPin(275, 180)}
+          ${spawnPin(250, 395)}
+          ${spawnPin(615, 515)}
+          ${spawnPin(765, 295)}
+        </svg>
+      `;
+    }
+
+    function buildFloor0SVG() {
+      return `
+        <svg viewBox="0 0 1000 620" data-floor-svg="0">
+          ${sharedDefs()}
+          <rect width="1000" height="620" fill="var(--content)"/>
+          <rect width="1000" height="620" fill="url(#gridPat)"/>
+
+          <rect x="20" y="10" width="360" height="26" rx="6" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="32" y="27" font-size="12" font-weight="800" fill="var(--foreground)">ПОДВАЛ • Трубы, Вентиляция, Насосы и Лифты</text>
+
+          <rect x="44" y="44" width="912" height="532" rx="10" fill="color-mix(in srgb, var(--card) 48%, var(--content))" stroke="var(--foreground)" stroke-opacity="0.7" stroke-width="4"/>
+          <rect x="248" y="208" width="485" height="232" rx="8" fill="var(--content)" stroke="var(--border)" stroke-width="2.2"/>
+          <path d="M 88 92 L 908 92 L 908 525 L 88 525 Z" fill="none" stroke="var(--chart-1)" stroke-opacity="0.35" stroke-width="6"/>
+          <path d="M 96 100 L 900 100 L 900 517 L 96 517 Z" fill="none" stroke="var(--chart-4)" stroke-opacity="0.3" stroke-width="3.5"/>
+          <text x="490" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="var(--muted-foreground)">БЕТОННЫЕ ТУННЕЛИ С ТРУБАМИ (КОДЫ ИЗ 1 ЦИФРЫ: G7, R4, B1)</text>
+
+          <rect x="415" y="54" width="175" height="72" rx="6" fill="color-mix(in srgb, var(--success) 10%, var(--card))" stroke="var(--success)" stroke-width="2"/>
+          <rect x="478" y="60" width="48" height="24" rx="2" fill="var(--content)" stroke="var(--foreground)" stroke-width="1.4"/>
+          <line x1="502" y1="60" x2="502" y2="84" stroke="var(--foreground)" stroke-width="1.4"/>
+          ${exitBadge(502, 104, "ГЛАВНЫЙ ЛИФТ", "R6–R8")}
+
+          <path d="M 412 162 L 458 122" fill="none" stroke="var(--warning)" stroke-width="2.8" stroke-dasharray="6 4" marker-end="url(#arrowWarn)"/>
+          ${switchBadge(395, 178, "⚡ ЩИТОК R4", "питание Гл. лифта")}
+
+          <circle cx="882" cy="144" r="14" fill="var(--card)" stroke="var(--chart-1)" stroke-width="2.6"/>
+          <line x1="870" y1="144" x2="894" y2="144" stroke="var(--chart-1)" stroke-width="2"/>
+          <line x1="882" y1="132" x2="882" y2="156" stroke="var(--chart-1)" stroke-width="2"/>
+          ${switchBadge(785, 144, "⚡ НАСОС B1", "слить воду → Коллектор")}
+          <path d="M 860 170 L 860 510 L 635 510" fill="none" stroke="var(--chart-1)" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#arrowWater)"/>
+
+          <rect x="425" y="468" width="200" height="96" rx="8" fill="color-mix(in srgb, var(--chart-1) 12%, var(--card))" stroke="var(--chart-5)" stroke-width="2.4"/>
+          <circle cx="458" cy="516" r="22" fill="var(--content)" stroke="var(--chart-1)" stroke-width="2.5"/>
+          <path d="M 441 522 Q 450 515 458 522 T 475 522" fill="none" stroke="var(--chart-1)" stroke-width="2.2"/>
+          ${questBadge(545, 494, "★ СТОЧНЫЙ КОЛЛЕКТОР", "ТУР 3/3 (сливать не надо)")}
+          ${exitBadge(545, 538, "ВЫХОД С РЮКЗАКОМ", "после насоса B1")}
+
+          <rect x="55" y="245" width="165" height="96" rx="6" fill="color-mix(in srgb, var(--success) 12%, var(--card))" stroke="var(--success)" stroke-width="2.4"/>
+          <rect x="68" y="258" width="44" height="28" rx="3" fill="var(--content)" stroke="var(--foreground)" stroke-width="1.4"/>
+          <line x1="74" y1="264" x2="106" y2="264" stroke="var(--foreground)" stroke-width="1.6"/>
+          <line x1="74" y1="271" x2="106" y2="271" stroke="var(--foreground)" stroke-width="1.6"/>
+          <line x1="74" y1="278" x2="106" y2="278" stroke="var(--foreground)" stroke-width="1.6"/>
+          <rect x="132" y="260" width="20" height="24" rx="4" fill="var(--card)" stroke="var(--error)" stroke-width="1.6"/>
+          <line x1="128" y1="286" x2="156" y2="258" stroke="var(--error)" stroke-width="2.4"/>
+          ${exitBadge(138, 314, "ВЕНТИЛЯЦИЯ G7", "БЕЗ РЮКЗАКА • ТИХО")}
+
+          ${switchBadge(126, 396, "⚡ ЩИТОК G1", "Груз. лифт ↑ 2 эт.")}
+
+          <rect x="55" y="472" width="142" height="92" rx="6" fill="color-mix(in srgb, var(--success) 10%, var(--card))" stroke="var(--success)" stroke-width="2"/>
+          <rect x="102" y="480" width="46" height="24" rx="2" fill="var(--content)" stroke="var(--foreground)" stroke-width="1.4"/>
+          <line x1="125" y1="480" x2="125" y2="504" stroke="var(--foreground)" stroke-width="1.4"/>
+          ${exitBadge(126, 535, "ЛИФТ МЕДБЛОКА", "G3–G4")}
+
+          <path d="M 255 535 L 204 535" fill="none" stroke="var(--warning)" stroke-width="2.8" stroke-dasharray="6 4" marker-end="url(#arrowWarn)"/>
+          ${switchBadge(320, 535, "⚡ ЩИТОК G6", "питание Мед. лифта")}
+
+          ${drawStairs()}
+
+          ${spawnPin(135, 165)}
+          ${spawnPin(245, 315)}
+          ${spawnPin(560, 175)}
+          ${spawnPin(835, 290)}
+          ${spawnPin(395, 535)}
+        </svg>
+      `;
+    }
+
+    let currentView = "1";
+
+    function render() {
+      const container = document.getElementById("mapsContainer");
+      document.querySelectorAll(".view-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.view === currentView);
+      });
+
+      const builders = {
+        "1": buildFloor1SVG,
+        "2": buildFloor2SVG,
+        "0": buildFloor0SVG
+      };
+
+      if (currentView === "all") {
+        container.innerHTML = ["1", "2", "0"].map(f => `
+          <div class="map-card">
+            ${builders[f]()}
+          </div>
+        `).join("");
+      } else {
+        container.innerHTML = `
+          <div class="map-card">
+            ${builders[currentView]()}
+          </div>
+        `;
+      }
+    }
+
+    function resolveCssVars(svgEl) {
+      const styles = getComputedStyle(document.documentElement);
+      const clone = svgEl.cloneNode(true);
+      let raw = new XMLSerializer().serializeToString(clone);
+      const varNames = [
+        "--background", "--content", "--card", "--card-border", "--border",
+        "--foreground", "--muted-foreground", "--primary", "--primary-foreground",
+        "--secondary", "--secondary-foreground", "--success", "--warning", "--error",
+        "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--chart-6"
+      ];
+      varNames.forEach(name => {
+        const val = styles.getPropertyValue(name).trim() || "#888888";
+        raw = raw.split(`var(${name})`).join(val);
+      });
+      return raw;
+    }
+
+    document.getElementById("downloadPngBtn").addEventListener("click", () => {
+      const svgs = Array.from(document.querySelectorAll("#mapsContainer svg"));
+      if (!svgs.length) return;
+      const scale = 2;
+      const w = 1000;
+      const h = 620;
+      const canvas = document.createElement("canvas");
+      canvas.width = w * scale;
+      canvas.height = h * svgs.length * scale;
+      const ctx = canvas.getContext("2d");
+      const bg = getComputedStyle(document.documentElement).getPropertyValue("--content").trim() || "#111111";
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      let loaded = 0;
+      svgs.forEach((svg, idx) => {
+        const svgStr = resolveCssVars(svg);
+        const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          ctx.drawImage(img, 0, idx * h * scale, w * scale, h * scale);
+          URL.revokeObjectURL(url);
+          loaded++;
+          if (loaded === svgs.length) {
+            const a = document.createElement("a");
+            a.download = currentView === "all" ? "tarkov-labs-all-floors.png" : `tarkov-labs-floor-${currentView}.png`;
+            a.href = canvas.toDataURL("image/png");
+            a.click();
+          }
+        };
+        img.src = url;
+      });
+    });
+
+    document.querySelectorAll(".view-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        currentView = btn.dataset.view;
+        render();
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>

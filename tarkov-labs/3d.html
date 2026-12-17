@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Лаборатория 3D — Интерактивный макет</title>
+  <style>
+    :root {
+      --background: #0b1120;
+      --content: #0f172a;
+      --card: #162033;
+      --card-border: #263449;
+      --border: #334155;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #082f49;
+      --secondary: #263449;
+      --secondary-foreground: #f1f5f9;
+      --success: #22c55e;
+      --warning: #eab308;
+      --error: #ef4444;
+      --chart-1: #38bdf8;
+      --chart-2: #34d399;
+      --chart-3: #fbbf24;
+      --chart-4: #fb923c;
+      --chart-5: #c084fc;
+      --chart-6: #60a5fa;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      min-height: 100vh;
+    }
+    .topbar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn, .btn-sec, .pill {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--content);
+      color: var(--foreground);
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.15s, background-color 0.15s, color 0.15s, opacity 0.15s;
+    }
+    .pill {
+      border-radius: 9999px;
+      padding: 6px 10px;
+      color: var(--muted-foreground);
+    }
+    .btn:hover, .pill:hover { border-color: var(--primary); }
+    .btn.active, .pill.active {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .btn-sec {
+      background: var(--secondary);
+      color: var(--secondary-foreground);
+    }
+    .btn-sec:hover { opacity: 0.9; }
+    .slider-wrap {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .slider-wrap input {
+      width: 112px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .viewport {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    #scene {
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 460px;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+    #scene:active { cursor: grabbing; }
+    .footerbar {
+      padding: 8px 12px;
+      border-top: 1px solid var(--card-border);
+      background: var(--card);
+      font-size: 12px;
+      color: var(--muted-foreground);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .swatch {
+      width: 10px;
+      height: 10px;
+      display: inline-block;
+      border-radius: 2px;
+    }
+    .swatch.round { border-radius: 9999px; }
+  </style>
+</head>
+<body>
+
+  <!-- Compact Control Bar -->
+  <header class="topbar">
+    <div class="group">
+      <a href="../index.html" class="btn-sec">← Все карты</a>
+      <button type="button" data-floor="all" class="btn floor-btn">Все 3 этажа</button>
+      <button type="button" data-floor="1" class="btn floor-btn">1-й этаж</button>
+      <button type="button" data-floor="2" class="btn floor-btn">2-й этаж</button>
+      <button type="button" data-floor="0" class="btn floor-btn">Подвал</button>
+    </div>
+
+    <div class="group">
+      <label class="slider-wrap">
+        <span>Раздвинуть этажи</span>
+        <input id="explodeSlider" type="range" min="1.2" max="4.4" step="0.1" value="2.6" />
+      </label>
+
+      <button type="button" id="toggleTourBtn" class="pill">★ Маршрут «Тур»</button>
+      <button type="button" id="toggleSpawnsBtn" class="pill">🔴 Спавны ЧВК</button>
+      <button type="button" id="toggleLabelsBtn" class="pill">Подписи</button>
+      <button type="button" id="topViewBtn" class="btn-sec">Вид сверху</button>
+      <button type="button" id="resetViewBtn" class="btn-sec">Сброс вида</button>
+    </div>
+  </header>
+
+  <!-- Interactive 3D Viewport -->
+  <div class="viewport">
+    <canvas id="scene"></canvas>
+    <div class="footerbar">
+      <span>ЛКМ / палец — крутить 360° • Колесо — зум • Двойной клик — сброс • Лестницы А/Б/В/Г идут сквозь все этажи</span>
+      <span class="legend">
+        <span class="legend-item"><span class="swatch round" style="background: var(--error);"></span> Спавн</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--success);"></span> Выход</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--warning);"></span> Кнопка</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--chart-5);"></span> Квест «Тур»</span>
+      </span>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    const state = {
+      floorMode: "all",
+      explode: 2.6,
+      showTour: true,
+      showSpawns: true,
+      showLabels: true,
+      yaw: -0.48,
+      pitch: 0.72,
+      zoom: 1.0,
+      dashOffset: 0
+    };
+
+    let theme = {};
+
+    function readTheme() {
+      const s = getComputedStyle(document.documentElement);
+      const get = (v, fb) => s.getPropertyValue(v).trim() || fb;
+      theme = {
+        bg: get("--content", "#0f172a"),
+        card: get("--card", "#1e293b"),
+        border: get("--border", "#334155"),
+        fg: get("--foreground", "#f8fafc"),
+        muted: get("--muted-foreground", "#94a3b8"),
+        primary: get("--primary", "#38bdf8"),
+        primaryFg: get("--primary-foreground", "#0f172a"),
+        secondary: get("--secondary", "#334155"),
+        secondaryFg: get("--secondary-foreground", "#f8fafc"),
+        success: get("--success", "#22c55e"),
+        warning: get("--warning", "#eab308"),
+        error: get("--error", "#ef4444"),
+        c1: get("--chart-1", "#38bdf8"),
+        c2: get("--chart-2", "#34d399"),
+        c3: get("--chart-3", "#fbbf24"),
+        c4: get("--chart-4", "#fb923c"),
+        c5: get("--chart-5", "#c084fc"),
+        c6: get("--chart-6", "#60a5fa")
+      };
+    }
+
+    function parseColorToRgb(col) {
+      const tmp = document.createElement("canvas").getContext("2d");
+      tmp.fillStyle = col;
+      const parsed = tmp.fillStyle;
+      if (parsed.startsWith("#")) {
+        const n = parseInt(parsed.slice(1), 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      }
+      const m = parsed.match(/\d+/g);
+      return m ? [Number(m[0]), Number(m[1]), Number(m[2])] : [130, 140, 160];
+    }
+
+    const rgbCache = new Map();
+    function shadeColor(col, factor, alpha = 1) {
+      if (!rgbCache.has(col)) rgbCache.set(col, parseColorToRgb(col));
+      const [r, g, b] = rgbCache.get(col);
+      const cr = Math.max(0, Math.min(255, Math.round(r * factor)));
+      const cg = Math.max(0, Math.min(255, Math.round(g * factor)));
+      const cb = Math.max(0, Math.min(255, Math.round(b * factor)));
+      return alpha < 1 ? `rgba(${cr},${cg},${cb},${alpha})` : `rgb(${cr},${cg},${cb})`;
+    }
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function project(wx, wy, wz, viewW, viewH) {
+      const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+      const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+
+      // Rotate around Y (yaw)
+      const x1 = wx * cy - wz * sy;
+      const z1 = wx * sy + wz * cy;
+      // Rotate around X (pitch)
+      const y2 = wy * cp - z1 * sp;
+      const depth = -(wy * sp + z1 * cp);
+
+      const baseScale = Math.min(viewW, viewH) * 0.082 * state.zoom;
+      const fov = 26;
+      const persp = fov / (fov + depth * 0.45);
+      const sx = viewW / 2 + x1 * baseScale * persp;
+      const sy2 = viewH / 2 - y2 * baseScale * persp + (state.floorMode === "all" ? 18 : 8);
+      return { x: sx, y: sy2, depth, scale: baseScale * persp };
+    }
+
+    function pushBox(faces, yBase, cx, yOff, cz, sx, sy, sz, color, opts = {}) {
+      const hx = sx / 2, hz = sz / 2;
+      const y0 = yBase + yOff;
+      const y1 = y0 + sy;
+      const verts = [
+        [cx - hx, y0, cz - hz],
+        [cx + hx, y0, cz - hz],
+        [cx + hx, y0, cz + hz],
+        [cx - hx, y0, cz + hz],
+        [cx - hx, y1, cz - hz],
+        [cx + hx, y1, cz - hz],
+        [cx + hx, y1, cz + hz],
+        [cx - hx, y1, cz + hz]
+      ];
+      const alpha = opts.alpha ?? 1;
+      const topCol = opts.topColor || color;
+      const stroke = opts.stroke ?? shadeColor(color, 0.45, Math.min(1, alpha + 0.25));
+
+      const defs = [
+        { idx: [4, 5, 6, 7], n: [0, 1, 0], col: shadeColor(topCol, 1.12, alpha) },
+        { idx: [3, 2, 6, 7], n: [0, 0, 1], col: shadeColor(color, 0.92, alpha) },
+        { idx: [0, 1, 5, 4], n: [0, 0, -1], col: shadeColor(color, 0.78, alpha) },
+        { idx: [1, 2, 6, 5], n: [1, 0, 0], col: shadeColor(color, 0.84, alpha) },
+        { idx: [0, 3, 7, 4], n: [-1, 0, 0], col: shadeColor(color, 0.72, alpha) }
+      ];
+
+      const cy = Math.cos(state.yaw), syaw = Math.sin(state.yaw);
+      const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+      const camDir = [cp * syaw, sp, cp * cy];
+
+      defs.forEach(f => {
+        const dot = f.n[0] * camDir[0] + f.n[1] * camDir[1] + f.n[2] * camDir[2];
+        if (alpha < 1 ? dot > -0.15 : dot > 0.001) {
+          faces.push({
+            pts: f.idx.map(i => verts[i]),
+            fill: f.col,
+            stroke,
+            lineWidth: opts.lineWidth || 1
+          });
+        }
+      });
+    }
+
+    function pushOctDome(faces, yBase, cx, yOff, cz, radius, height, color) {
+      const y0 = yBase + yOff;
+      const yMid = y0 + height * 0.55;
+      const yTop = y0 + height;
+      const sides = 8;
+      const basePts = [];
+      const midPts = [];
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2 + Math.PI / 8;
+        basePts.push([cx + Math.cos(a) * radius, y0, cz + Math.sin(a) * radius]);
+        midPts.push([cx + Math.cos(a) * radius * 0.76, yMid, cz + Math.sin(a) * radius * 0.76]);
+      }
+      const apex = [cx, yTop, cz];
+      const stroke = shadeColor(color, 0.5, 0.9);
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides;
+        const shade = 0.75 + 0.25 * Math.sin((i / sides) * Math.PI);
+        faces.push({
+          pts: [basePts[i], basePts[j], midPts[j], midPts[i]],
+          fill: shadeColor(color, shade, 0.96),
+          stroke,
+          lineWidth: 1.1
+        });
+        faces.push({
+          pts: [midPts[i], midPts[j], apex],
+          fill: shadeColor(color, shade + 0.14, 0.98),
+          stroke,
+          lineWidth: 1.1
+        });
+      }
+    }
+
+    function pushSegmentedWall(faces, yBase, x1, z1, x2, z2, height, thick, color, opts = {}, segs = 5) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = i / segs;
+        const t1 = (i + 1) / segs;
+        const mx = (x1 + (x2 - x1) * ((t0 + t1) / 2));
+        const mz = (z1 + (z2 - z1) * ((t0 + t1) / 2));
+        const dx = Math.abs(x2 - x1) / segs;
+        const dz = Math.abs(z2 - z1) / segs;
+        const sx = dx > 0.01 ? dx : thick;
+        const sz = dz > 0.01 ? dz : thick;
+        pushBox(faces, yBase, mx, 0, mz, sx, height, sz, color, opts);
+      }
+    }
+
+    function pushSegmentedPipe(faces, yBase, yOff, x1, z1, x2, z2, thick, color, segs = 5) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = i / segs;
+        const t1 = (i + 1) / segs;
+        const mx = x1 + (x2 - x1) * ((t0 + t1) / 2);
+        const mz = z1 + (z2 - z1) * ((t0 + t1) / 2);
+        const dx = Math.abs(x2 - x1) / segs;
+        const dz = Math.abs(z2 - z1) / segs;
+        pushBox(faces, yBase, mx, yOff, mz, dx > 0.01 ? dx : thick, thick, dz > 0.01 ? dz : thick, color);
+      }
+    }
+
+    function pushCulvertZ(faces, yBase, cx, yOff, cz, r, len, color) {
+      const segs = 10;
+      const z0 = cz - len / 2, z1 = cz + len / 2;
+      const yc = yBase + yOff + r * 0.65;
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        const x0 = cx + Math.cos(a0) * r, y0 = yc + Math.sin(a0) * r;
+        const x1 = cx + Math.cos(a1) * r, y1 = yc + Math.sin(a1) * r;
+        const shade = 0.65 + 0.35 * ((Math.sin(a0) + 1) / 2);
+        faces.push({
+          pts: [[x0, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y0, z1]],
+          fill: shadeColor(color, shade, 0.92),
+          stroke: shadeColor(color, 0.45, 0.8),
+          lineWidth: 0.9
+        });
+      }
+    }
+
+    const STAIRS_XZ = [
+      { id: "A", label: "А", x: -1.85, z: -0.95, col: () => theme.c3 },
+      { id: "B", label: "Б", x: 1.85, z: -0.95, col: () => theme.c1 },
+      { id: "V", label: "В", x: -2.85, z: 1.55, col: () => theme.c2 },
+      { id: "G", label: "Г", x: 1.85, z: 1.55, col: () => theme.c4 }
+    ];
+
+    function getFloorY(floorIdx) {
+      if (state.floorMode !== "all") return 0;
+      return (floorIdx - 1) * state.explode;
+    }
+
+    function buildFloorGeometry(floorIdx) {
+      const floorFaces = [];
+      const faces = [];
+      const labels = [];
+      const lines = [];
+      const spawns = [];
+      const yBase = getFloorY(floorIdx);
+
+      if (floorIdx === 0) {
+        pushBox(floorFaces, yBase, 0, -0.14, 0, 9.4, 0.14, 5.8, theme.card);
+        pushSegmentedWall(faces, yBase, -4.7, -2.85, 4.7, -2.85, 0.42, 0.12, theme.muted, { alpha: 0.85 }, 6);
+        pushSegmentedWall(faces, yBase, -4.7, 2.85, 4.7, 2.85, 0.42, 0.12, theme.muted, { alpha: 0.85 }, 6);
+        pushSegmentedWall(faces, yBase, -4.65, -2.85, -4.65, 2.85, 0.42, 0.12, theme.muted, { alpha: 0.85 }, 4);
+        pushSegmentedWall(faces, yBase, 4.65, -2.85, 4.65, 2.85, 0.42, 0.12, theme.muted, { alpha: 0.85 }, 4);
+        pushBox(faces, yBase, 0, 0, 0, 4.6, 0.48, 2.3, theme.secondary, { alpha: 0.92 });
+        pushSegmentedPipe(faces, yBase, 0.12, -4.3, -2.65, 4.3, -2.65, 0.10, theme.c1, 6);
+        pushSegmentedPipe(faces, yBase, 0.12, 4.42, -2.55, 4.42, 2.55, 0.10, "#f97316", 4);
+        pushSegmentedPipe(faces, yBase, 0.12, -4.42, -2.55, -4.42, 2.55, 0.10, theme.c1, 4);
+
+        pushBox(faces, yBase, -4.15, 0, -0.1, 0.55, 0.44, 0.9, theme.success, { alpha: 0.85 });
+        labels.push({ x: -4.15, y: yBase + 0.55, z: -0.1, text: "ВЕНТИЛЯЦИЯ G7 (без рюкзака)", color: theme.success });
+
+        pushBox(faces, yBase, -4.2, 0, 0.95, 0.42, 0.38, 0.45, theme.warning);
+        labels.push({ x: -4.2, y: yBase + 0.5, z: 0.95, text: "⚡ ЩИТОК G1 (↑2 эт.)", color: theme.warning });
+
+        pushBox(faces, yBase, -4.1, 0, 2.15, 0.85, 0.55, 0.85, theme.success, { alpha: 0.82 });
+        pushBox(faces, yBase, -1.9, 0, 2.35, 0.42, 0.38, 0.45, theme.warning);
+        lines.push({ pts: [[-1.9, yBase + 0.25, 2.35], [-3.7, yBase + 0.25, 2.15]], color: theme.warning, width: 2.2, dashed: true });
+        labels.push({ x: -4.1, y: yBase + 0.65, z: 2.15, text: "ЛИФТ МЕДБЛОКА (G3-G4)", color: theme.success });
+        labels.push({ x: -1.9, y: yBase + 0.5, z: 2.35, text: "⚡ ЩИТОК G6", color: theme.warning });
+
+        pushBox(faces, yBase, 0.1, 0, -2.4, 1.05, 0.55, 0.72, theme.success, { alpha: 0.82 });
+        pushBox(faces, yBase, -1.1, 0, -1.55, 0.42, 0.38, 0.45, theme.warning);
+        lines.push({ pts: [[-1.1, yBase + 0.25, -1.55], [0.1, yBase + 0.25, -2.2]], color: theme.warning, width: 2.2, dashed: true });
+        labels.push({ x: 0.1, y: yBase + 0.65, z: -2.4, text: "ГЛАВНЫЙ ЛИФТ (R6-R8)", color: theme.success });
+        labels.push({ x: -1.1, y: yBase + 0.5, z: -1.55, text: "⚡ ЩИТОК R4", color: theme.warning });
+
+        pushBox(faces, yBase, 3.55, 0, -2.0, 0.95, 0.42, 0.85, theme.c1);
+        pushBox(faces, yBase, 3.55, 0.42, -2.0, 0.45, 0.18, 0.45, theme.warning);
+        lines.push({ pts: [[3.55, yBase + 0.25, -1.6], [3.55, yBase + 0.25, 2.3], [0.9, yBase + 0.25, 2.3]], color: theme.c1, width: 2.4, dashed: true });
+        labels.push({ x: 3.55, y: yBase + 0.68, z: -2.0, text: "⚡ НАСОС B1", color: theme.warning });
+
+        pushCulvertZ(faces, yBase, 0.2, 0, 2.45, 0.42, 1.35, theme.muted);
+        pushBox(faces, yBase, 0.2, 0.02, 2.45, 0.55, 0.10, 1.36, theme.c1, { alpha: 0.85 });
+        labels.push({ x: 0.2, y: yBase + 0.78, z: 2.45, text: "★ СТОЧНЫЙ КОЛЛЕКТОР (ТУР 3/3)", color: theme.c5 });
+
+        spawns.push([-3.6, yBase + 0.18, -2.0], [-2.5, yBase + 0.18, -0.1], [1.1, yBase + 0.18, -1.7], [3.9, yBase + 0.18, 0.3], [-0.8, yBase + 0.18, 2.35]);
+      }
+
+      if (floorIdx === 1) {
+        pushBox(floorFaces, yBase, 0, -0.14, 0, 9.6, 0.14, 6.0, theme.card);
+        pushSegmentedWall(faces, yBase, -4.8, -2.95, 4.8, -2.95, 0.45, 0.10, theme.muted, { alpha: 0.78 }, 6);
+        pushSegmentedWall(faces, yBase, -4.8, 2.95, 4.8, 2.95, 0.45, 0.10, theme.muted, { alpha: 0.78 }, 6);
+        pushSegmentedWall(faces, yBase, -4.75, -2.95, -4.75, 2.95, 0.45, 0.10, theme.muted, { alpha: 0.78 }, 4);
+        pushSegmentedWall(faces, yBase, 4.75, -2.95, 4.75, 2.95, 0.45, 0.10, theme.muted, { alpha: 0.78 }, 4);
+
+        pushBox(floorFaces, yBase, -3.3, 0.01, -2.0, 2.7, 0.03, 1.8, theme.c3, { alpha: 0.22 });
+        pushBox(faces, yBase, -3.7, 0, -2.88, 1.1, 0.52, 0.14, theme.success);
+        pushBox(faces, yBase, -3.6, 0, -1.9, 0.84, 0.34, 0.40, "#e2e8f0");
+        pushBox(faces, yBase, -3.26, 0.16, -1.9, 0.14, 0.14, 0.36, "#334155");
+        pushBox(faces, yBase, -3.64, 0.34, -1.9, 0.12, 0.05, 0.26, "#ef4444");
+        pushBox(faces, yBase, -3.64, 0.34, -1.9, 0.26, 0.05, 0.12, "#ef4444");
+        pushBox(faces, yBase, -2.6, 0, -1.55, 0.84, 0.34, 0.40, "#e2e8f0");
+        pushBox(faces, yBase, -2.26, 0.16, -1.55, 0.14, 0.14, 0.36, "#334155");
+        pushBox(faces, yBase, -2.64, 0.34, -1.55, 0.12, 0.05, 0.26, "#ef4444");
+        pushBox(faces, yBase, -2.64, 0.34, -1.55, 0.26, 0.05, 0.12, "#ef4444");
+        labels.push({ x: -3.5, y: yBase + 0.65, z: -2.2, text: "ВОРОТА ПАРКОВКИ (↑Y21)", color: theme.success });
+
+        pushBox(floorFaces, yBase, 3.3, 0.01, -2.0, 2.7, 0.03, 1.8, theme.c1, { alpha: 0.22 });
+        pushBox(faces, yBase, 3.7, 0, -2.88, 1.1, 0.52, 0.14, theme.success);
+        pushBox(faces, yBase, 2.8, 0, -2.0, 0.95, 0.42, 0.45, theme.c1);
+        pushBox(faces, yBase, 2.8, 0.42, -2.0, 0.92, 0.38, 0.42, theme.error);
+        pushBox(faces, yBase, 3.8, 0, -1.6, 0.95, 0.42, 0.45, theme.c2);
+        pushBox(faces, yBase, 3.3, 0.72, -1.9, 2.2, 0.08, 0.16, theme.warning);
+        labels.push({ x: 3.5, y: yBase + 0.85, z: -2.2, text: "ВОРОТА АНГАРА (↑B24)", color: theme.success });
+
+        pushOctDome(faces, yBase, -0.25, 0, 0.15, 0.78, 0.72, "#f97316");
+        labels.push({ x: -0.25, y: yBase + 0.88, z: 0.15, text: "ОРАНЖЕВЫЙ КУПОЛ (O11)", color: "#fb923c" });
+        pushBox(faces, yBase, 1.05, 0, 0.1, 0.85, 0.52, 1.1, theme.c1, { alpha: 0.38 });
+
+        pushBox(faces, yBase, -0.85, 0, 2.3, 0.65, 0.45, 0.75, theme.fg, { alpha: 0.75 });
+        pushBox(faces, yBase, 0.85, 0, 2.3, 0.65, 0.45, 0.75, theme.fg, { alpha: 0.75 });
+        pushBox(faces, yBase, -0.2, 0, 2.15, 0.14, 0.28, 0.14, theme.error);
+        pushBox(faces, yBase, 0.0, 0, 2.15, 0.14, 0.28, 0.14, theme.error);
+        pushBox(faces, yBase, 0.2, 0, 2.15, 0.14, 0.28, 0.14, theme.error);
+        pushBox(faces, yBase, 0, 0, 2.7, 0.75, 0.48, 0.32, theme.success);
+        labels.push({ x: 0, y: yBase + 0.62, z: 2.65, text: "ТРАНЗИТ НА УЛИЦЫ (П3)", color: theme.success });
+
+        pushBox(floorFaces, yBase, 3.35, 0.01, 0.45, 2.4, 0.03, 2.1, theme.c6, { alpha: 0.22 });
+        for (let r = 0; r < 5; r++) {
+          pushBox(faces, yBase, 3.35, 0, -0.3 + r * 0.38, 1.7, 0.52, 0.16, theme.secondary, { topColor: theme.c1 });
+        }
+        labels.push({ x: 3.35, y: yBase + 0.68, z: 0.45, text: "★ СЕРВЕРНАЯ (ТУР 2/3)", color: theme.c5 });
+
+        pushBox(faces, yBase, -2.55, 0, -0.1, 1.0, 0.50, 0.85, theme.c1, { alpha: 0.45 });
+        labels.push({ x: -2.55, y: yBase + 0.6, z: -0.1, text: "ЧЁРНАЯ G12", color: theme.c1 });
+        pushBox(faces, yBase, -2.55, 0, 0.9, 1.0, 0.50, 0.80, theme.c6, { alpha: 0.48 });
+        labels.push({ x: -2.55, y: yBase + 0.6, z: 0.9, text: "СИНЯЯ G11", color: theme.c6 });
+        pushBox(faces, yBase, -4.05, 0, 0.65, 1.05, 0.45, 2.2, theme.card, { alpha: 0.9 });
+        pushBox(faces, yBase, -4.15, 0, 0.05, 0.55, 0.22, 0.35, theme.c4);
+        pushBox(faces, yBase, -4.15, 0, 0.75, 0.55, 0.22, 0.35, theme.c4);
+        labels.push({ x: -4.05, y: yBase + 0.58, z: 0.65, text: "ЖИЛОЙ БЛОК", color: theme.fg });
+
+        spawns.push([-4.1, yBase + 0.18, -1.3], [-1.7, yBase + 0.18, -0.1], [-3.9, yBase + 0.18, 2.1], [-0.9, yBase + 0.18, 2.5], [2.4, yBase + 0.18, 1.3], [4.1, yBase + 0.18, -1.3], [0, yBase + 0.18, -2.0]);
+      }
+
+      if (floorIdx === 2) {
+        pushBox(floorFaces, yBase, 0, -0.12, -1.95, 9.4, 0.12, 1.9, theme.card, { alpha: 0.9 });
+        pushBox(floorFaces, yBase, 0, -0.12, 1.95, 9.4, 0.12, 1.9, theme.card, { alpha: 0.9 });
+        pushBox(floorFaces, yBase, -3.25, -0.12, 0, 2.9, 0.12, 2.0, theme.card, { alpha: 0.9 });
+        pushBox(floorFaces, yBase, 3.25, -0.12, 0, 2.9, 0.12, 2.0, theme.card, { alpha: 0.9 });
+
+        pushBox(faces, yBase, -1.35, -0.06, 0, 0.95, 0.08, 0.45, theme.c1, { alpha: 0.65 });
+        pushBox(faces, yBase, 1.35, -0.06, 0, 0.95, 0.08, 0.45, theme.c1, { alpha: 0.65 });
+        pushBox(faces, yBase, 0, 0, 0, 1.75, 0.56, 1.15, theme.c1, { alpha: 0.45 });
+        labels.push({ x: 0, y: yBase + 0.7, z: 0, text: "ОФИС МЕНЕДЖЕРА O21", color: theme.c1 });
+
+        pushBox(faces, yBase, -3.45, 0, -2.0, 1.85, 0.48, 1.25, theme.c3, { alpha: 0.35 });
+        pushBox(faces, yBase, -3.45, 0, -1.45, 0.45, 0.36, 0.22, theme.warning);
+        labels.push({ x: -3.45, y: yBase + 0.62, z: -2.0, text: "⚡ КНОПКА ПАРКОВКИ Y21", color: theme.warning });
+
+        pushBox(faces, yBase, 3.45, 0, -2.0, 1.85, 0.48, 1.25, theme.c1, { alpha: 0.35 });
+        pushBox(faces, yBase, 3.45, 0, -1.45, 0.45, 0.36, 0.22, theme.warning);
+        labels.push({ x: 3.45, y: yBase + 0.62, z: -2.0, text: "⚡ КНОПКА АНГАРА B24", color: theme.warning });
+
+        pushBox(faces, yBase, -0.65, 0, -2.15, 1.15, 0.52, 1.1, theme.c5, { alpha: 0.65 });
+        pushBox(faces, yBase, 0.65, 0, -2.15, 1.15, 0.52, 1.1, theme.error, { alpha: 0.65 });
+        labels.push({ x: 0, y: yBase + 0.68, z: -2.15, text: "КРАСНАЯ + ФИОЛЕТОВАЯ (R23-R24)", color: theme.error });
+
+        pushBox(faces, yBase, 0, 0, 2.1, 2.8, 0.48, 1.35, theme.c5, { alpha: 0.32 });
+        pushBox(faces, yBase, 0.4, 0, 2.1, 0.9, 0.24, 0.45, theme.card);
+        pushBox(faces, yBase, 0.4, 0.24, 2.1, 0.16, 0.22, 0.16, theme.c3);
+        labels.push({ x: 0, y: yBase + 0.65, z: 2.1, text: "★ ОФИСЫ ТОПОВ • КОТ (ТУР 1/3)", color: theme.c5 });
+
+        pushBox(faces, yBase, 3.45, 0, 0.25, 1.9, 0.42, 1.65, theme.card, { alpha: 0.78 });
+        pushBox(faces, yBase, 3.2, 0, -0.1, 0.7, 0.20, 0.25, theme.muted);
+        pushBox(faces, yBase, 3.2, 0, 0.45, 0.7, 0.20, 0.25, theme.muted);
+        labels.push({ x: 3.45, y: yBase + 0.58, z: 0.25, text: "СТОЛОВАЯ", color: theme.fg });
+
+        pushBox(faces, yBase, -3.15, 0, -0.1, 1.4, 0.48, 1.0, theme.success, { alpha: 0.45 });
+        labels.push({ x: -3.15, y: yBase + 0.6, z: -0.1, text: "ЗЕЛЁНАЯ G22", color: theme.success });
+        pushBox(faces, yBase, -4.05, 0, 1.8, 0.95, 0.56, 0.95, theme.success, { alpha: 0.8 });
+        labels.push({ x: -4.05, y: yBase + 0.68, z: 1.8, text: "ГРУЗОВОЙ ЛИФТ (↓G1)", color: theme.success });
+
+        spawns.push([-2.0, yBase + 0.18, -1.5], [-2.5, yBase + 0.18, 0.9], [1.2, yBase + 0.18, 2.2], [2.4, yBase + 0.18, -0.3]);
+      }
+
+      STAIRS_XZ.forEach(s => {
+        pushBox(faces, yBase, s.x, 0, s.z, 0.58, 0.36, 0.58, s.col());
+        labels.push({ x: s.x, y: yBase + 0.48, z: s.z, text: `🪜 ${s.label}`, color: s.col() });
+      });
+
+      return { floorFaces, objFaces: faces, labels, lines, spawns };
+    }
+
+    function renderFaceList(rawFaces, w, h) {
+      const projectedFaces = rawFaces.map(f => {
+        const projPts = f.pts.map(p => project(p[0], p[1], p[2], w, h));
+        const avgDepth = projPts.reduce((acc, p) => acc + p.depth, 0) / projPts.length;
+        return { projPts, avgDepth, fill: f.fill, stroke: f.stroke, lineWidth: f.lineWidth };
+      });
+      projectedFaces.sort((a, b) => b.avgDepth - a.avgDepth);
+      projectedFaces.forEach(f => {
+        ctx.beginPath();
+        f.projPts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+        ctx.fillStyle = f.fill;
+        ctx.fill();
+        ctx.strokeStyle = f.stroke;
+        ctx.lineWidth = f.lineWidth;
+        ctx.stroke();
+      });
+    }
+
+    function drawAll() {
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      ctx.fillStyle = theme.bg;
+      ctx.fillRect(0, 0, w, h);
+
+      const floorsToDraw = state.floorMode === "all" ? [0, 1, 2] : [Number(state.floorMode)];
+      const allLabels = [];
+      const allSpawns = [];
+
+      const crossLines = [];
+      if (state.floorMode === "all") {
+        const y0 = getFloorY(0), y1 = getFloorY(1), y2 = getFloorY(2);
+        STAIRS_XZ.forEach(s => {
+          crossLines.push({ pts: [[s.x, y0 + 0.36, s.z], [s.x, y2 + 0.2, s.z]], color: s.col(), width: 1.6, dashed: true });
+        });
+        crossLines.push({ pts: [[-3.45, y2 + 0.2, -1.45], [-3.7, y1 + 0.4, -2.85]], color: theme.warning, width: 2, dashed: true });
+        crossLines.push({ pts: [[3.45, y2 + 0.2, -1.45], [3.7, y1 + 0.4, -2.85]], color: theme.warning, width: 2, dashed: true });
+        crossLines.push({ pts: [[-4.2, y0 + 0.35, 0.95], [-4.05, y2 + 0.1, 1.8]], color: theme.warning, width: 2, dashed: true });
+      }
+
+      if (state.showTour && state.floorMode === "all") {
+        const y0 = getFloorY(0), y1 = getFloorY(1), y2 = getFloorY(2);
+        crossLines.push({
+          pts: [
+            [0, y2 + 0.35, 2.1],
+            [1.85, y2 + 0.35, 1.55],
+            [1.85, y1 + 0.35, 1.55],
+            [3.35, y1 + 0.35, 0.45],
+            [1.85, y1 + 0.35, 1.55],
+            [1.85, y0 + 0.35, 1.55],
+            [0.2, y0 + 0.35, 2.45],
+            [1.85, y0 + 0.35, 1.55],
+            [1.85, y1 + 0.35, 1.55],
+            [0, y1 + 0.35, 2.65]
+          ],
+          color: theme.c5,
+          width: 3.4,
+          dashed: true,
+          animated: true
+        });
+      }
+
+      floorsToDraw.forEach(fi => {
+        const geom = buildFloorGeometry(fi);
+        renderFaceList(geom.floorFaces, w, h);
+        renderFaceList(geom.objFaces, w, h);
+
+        geom.lines.forEach(ln => drawLine3D(ln, w, h));
+        allLabels.push(...geom.labels);
+        allSpawns.push(...geom.spawns);
+      });
+
+      crossLines.forEach(ln => drawLine3D(ln, w, h));
+
+      if (state.showSpawns) {
+        const projSpawns = allSpawns.map(sp => project(sp[0], sp[1], sp[2], w, h));
+        projSpawns.sort((a, b) => b.depth - a.depth);
+        projSpawns.forEach(p => {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+          ctx.fillStyle = shadeColor(theme.error, 1, 0.28);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = theme.error;
+          ctx.fill();
+          ctx.strokeStyle = theme.fg;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        });
+      }
+
+      if (state.showLabels) {
+        ctx.font = "bold 12px sans-serif";
+        const projLabels = allLabels.map(lb => ({ ...lb, p: project(lb.x, lb.y, lb.z, w, h) }));
+        projLabels.sort((a, b) => b.p.depth - a.p.depth);
+
+        projLabels.forEach(lb => {
+          const textW = ctx.measureText(lb.text).width;
+          const bw = textW + 14;
+          const bh = 22;
+          const bx = lb.p.x - bw / 2;
+          const by = lb.p.y - bh - 6;
+
+          ctx.beginPath();
+          ctx.moveTo(lb.p.x, lb.p.y + 4);
+          ctx.lineTo(lb.p.x, by + bh);
+          ctx.strokeStyle = lb.color;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.fillStyle = shadeColor(theme.card, 1, 0.92);
+          roundRect(ctx, bx, by, bw, bh, 5);
+          ctx.fill();
+          ctx.strokeStyle = lb.color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.fillStyle = lb.color;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(lb.text, lb.p.x, by + bh / 2 + 0.5);
+        });
+      }
+    }
+
+    function drawLine3D(ln, w, h) {
+      ctx.save();
+      ctx.beginPath();
+      ln.pts.forEach((pt, idx) => {
+        const p = project(pt[0], pt[1], pt[2], w, h);
+        if (idx === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.strokeStyle = ln.color;
+      ctx.lineWidth = ln.width;
+      if (ln.dashed) {
+        ctx.setLineDash([7, 5]);
+        if (ln.animated) ctx.lineDashOffset = -state.dashOffset;
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function syncUI() {
+      document.querySelectorAll(".floor-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.floor === state.floorMode);
+      });
+
+      document.getElementById("toggleTourBtn").classList.toggle("active", state.showTour);
+      document.getElementById("toggleSpawnsBtn").classList.toggle("active", state.showSpawns);
+      document.getElementById("toggleLabelsBtn").classList.toggle("active", state.showLabels);
+    }
+
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas.addEventListener("pointerdown", e => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      state.yaw += dx * 0.008;
+      state.pitch = Math.max(0.20, Math.min(1.52, state.pitch + dy * 0.008));
+      drawAll();
+    });
+    canvas.addEventListener("pointerup", e => {
+      dragging = false;
+      try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    });
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      state.zoom = Math.max(0.55, Math.min(2.3, state.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+      drawAll();
+    }, { passive: false });
+    canvas.addEventListener("dblclick", () => {
+      state.yaw = -0.48;
+      state.pitch = 0.72;
+      state.zoom = 1.0;
+      drawAll();
+    });
+
+    document.querySelectorAll(".floor-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.floorMode = btn.dataset.floor;
+        syncUI();
+        drawAll();
+      });
+    });
+    document.getElementById("explodeSlider").addEventListener("input", e => {
+      state.explode = Number(e.target.value);
+      if (state.floorMode !== "all") {
+        state.floorMode = "all";
+        syncUI();
+      }
+      drawAll();
+    });
+    document.getElementById("toggleTourBtn").addEventListener("click", () => {
+      state.showTour = !state.showTour;
+      syncUI();
+      drawAll();
+    });
+    document.getElementById("toggleSpawnsBtn").addEventListener("click", () => {
+      state.showSpawns = !state.showSpawns;
+      syncUI();
+      drawAll();
+    });
+    document.getElementById("toggleLabelsBtn").addEventListener("click", () => {
+      state.showLabels = !state.showLabels;
+      syncUI();
+      drawAll();
+    });
+    document.getElementById("topViewBtn").addEventListener("click", () => {
+      state.pitch = 1.48;
+      state.yaw = 0;
+      if (state.floorMode === "all") {
+        state.floorMode = "1";
+        syncUI();
+      }
+      drawAll();
+    });
+    document.getElementById("resetViewBtn").addEventListener("click", () => {
+      state.yaw = -0.48;
+      state.pitch = 0.72;
+      state.zoom = 1.0;
+      state.explode = 2.6;
+      document.getElementById("explodeSlider").value = "2.6";
+      drawAll();
+    });
+
+    window.addEventListener("resize", () => { resizeCanvas(); drawAll(); });
+    window.addEventListener("themechange", () => { rgbCache.clear(); readTheme(); drawAll(); });
+
+    function tick() {
+      if (state.showTour && state.floorMode === "all") {
+        state.dashOffset = (state.dashOffset + 0.35) % 24;
+        drawAll();
+      }
+      requestAnimationFrame(tick);
+    }
+
+    readTheme();
+    resizeCanvas();
+    syncUI();
+    drawAll();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
